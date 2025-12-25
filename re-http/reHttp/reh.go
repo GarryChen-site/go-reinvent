@@ -6,29 +6,24 @@ import (
 	"log/slog"
 	"net/http"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 )
 
-type HandlerFunc func(http.ResponseWriter, *http.Request)
+type HandlerFunc func(*Context)
 
 type Engine struct {
-	router map[string]HandlerFunc
-	mu     sync.RWMutex
+	router *router
 }
 
 func New() *Engine {
 	return &Engine{
-		router: make(map[string]HandlerFunc),
+		router: newRouter(),
 	}
 }
 
 func (e *Engine) addRoute(method string, pattern string, handler HandlerFunc) {
-	key := method + "-" + pattern
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.router[key] = handler
+	e.router.addRoute(method, pattern, handler)
 	slog.Info("Route registered", "method", method, "pattern", pattern)
 }
 
@@ -73,16 +68,6 @@ func (e *Engine) Run(addr string) error {
 }
 
 func (e *Engine) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	key := req.Method + "-" + req.URL.Path
-
-	e.mu.RLock()
-	handler, ok := e.router[key]
-	e.mu.RUnlock()
-
-	if ok {
-		handler(w, req)
-	} else {
-		http.NotFound(w, req)
-		slog.Warn("404 NOT FOUND", "method", req.Method, "path", req.URL.Path)
-	}
+	c := newContext(w, req)
+	e.router.handle(c)
 }
