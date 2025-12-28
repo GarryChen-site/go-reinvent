@@ -12,27 +12,78 @@ import (
 
 type HandlerFunc func(*Context)
 
+// RouteRegistrar defines the contract for registering routes and groups
+type RouteRegistrar interface {
+	registerRoute(method string, pattern string, handler HandlerFunc)
+	registerGroup(group *RouteGroup)
+}
+
+type RouteGroup struct {
+	prefix      string
+	middlewares []HandlerFunc
+	parent      *RouteGroup
+	registrar   RouteRegistrar
+}
+
 type Engine struct {
-	router *router
+	rootGroup *RouteGroup
+	router    *router
+	groups    []*RouteGroup
+}
+
+// Ensure Engine implements RouteRegistrar
+var _ RouteRegistrar = (*Engine)(nil)
+
+func (e *Engine) registerRoute(method string, pattern string, handler HandlerFunc) {
+	e.router.addRoute(method, pattern, handler)
+}
+
+func (e *Engine) registerGroup(group *RouteGroup) {
+	e.groups = append(e.groups, group)
 }
 
 func New() *Engine {
-	return &Engine{
-		router: newRouter(),
-	}
+	engine := &Engine{router: newRouter()}
+	engine.rootGroup = &RouteGroup{registrar: engine}
+	engine.groups = []*RouteGroup{engine.rootGroup}
+	return engine
 }
 
-func (e *Engine) addRoute(method string, pattern string, handler HandlerFunc) {
-	e.router.addRoute(method, pattern, handler)
-	slog.Info("Route registered", "method", method, "pattern", pattern)
-}
-
+// Delegate route methods to rootGroup for convenience
 func (e *Engine) GET(pattern string, handler HandlerFunc) {
-	e.addRoute("GET", pattern, handler)
+	e.rootGroup.GET(pattern, handler)
 }
 
 func (e *Engine) POST(pattern string, handler HandlerFunc) {
-	e.addRoute("POST", pattern, handler)
+	e.rootGroup.POST(pattern, handler)
+}
+
+func (e *Engine) Group(prefix string) *RouteGroup {
+	return e.rootGroup.Group(prefix)
+}
+
+func (group *RouteGroup) Group(prefix string) *RouteGroup {
+	newGroup := &RouteGroup{
+		prefix:    group.prefix + prefix,
+		parent:    group,
+		registrar: group.registrar,
+	}
+	group.registrar.registerGroup(newGroup)
+	return newGroup
+}
+
+func (group *RouteGroup) addRoute(method string, pattern string, handler HandlerFunc) {
+	pattern = group.prefix + pattern
+	group.registrar.registerRoute(method, pattern, handler)
+	slog.Info("Route registered", "method", method, "pattern", pattern)
+}
+
+func (group *RouteGroup) GET(pattern string, handler HandlerFunc) {
+	group.addRoute("GET", pattern, handler)
+}
+
+func (group *RouteGroup) POST(pattern string, handler HandlerFunc) {
+	group.addRoute("POST", pattern, handler)
 }
 
 func (e *Engine) Run(addr string) error {
