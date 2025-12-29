@@ -102,13 +102,15 @@ func (r *router) getRoutes(method string) []*node {
 func (r *router) handle(c *Context) {
 	n, params := r.getRoute(c.Method, c.Path)
 	if n != nil {
-		// Go 1.18+: Use strings.Cut instead of strings.Split or string concatenation
 		key := c.Method + "-" + n.pattern
 		c.Params = params
 		if handler, ok := r.handlers[key]; ok {
-			handler(c)
-			return
+			c.handlers = append(c.handlers, handler)
 		}
+	} else {
+		c.handlers = append(c.handlers, func(c *Context) {
+			c.String(http.StatusNotFound, "404 NOT FOUND: %s\n", c.Path)
+		})
 	}
-	c.String(http.StatusNotFound, "404 NOT FOUND: %s\n", c.Path)
+	c.Next()
 }

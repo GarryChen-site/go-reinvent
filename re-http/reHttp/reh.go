@@ -3,9 +3,11 @@ package reHttp
 import (
 	"context"
 	"errors"
+	"iter"
 	"log/slog"
 	"net/http"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -72,6 +74,10 @@ func (group *RouteGroup) Group(prefix string) *RouteGroup {
 	return newGroup
 }
 
+func (group *RouteGroup) Use(middlewares ...HandlerFunc) {
+	group.middlewares = append(group.middlewares, middlewares...)
+}
+
 func (group *RouteGroup) addRoute(method string, pattern string, handler HandlerFunc) {
 	pattern = group.prefix + pattern
 	group.registrar.registerRoute(method, pattern, handler)
@@ -118,7 +124,24 @@ func (e *Engine) Run(addr string) error {
 	return nil
 }
 
+// MiddlewaresForPath returns an iterator over all middlewares that match the given path
+func (e *Engine) MiddlewaresForPath(path string) iter.Seq[HandlerFunc] {
+	return func(yield func(HandlerFunc) bool) {
+		for _, group := range e.groups {
+			if len(path) >= len(group.prefix) && path[:len(group.prefix)] == group.prefix {
+				for _, mw := range group.middlewares {
+					if !yield(mw) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
 func (e *Engine) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	middlewares := slices.Collect(e.MiddlewaresForPath(req.URL.Path))
 	c := newContext(w, req)
+	c.handlers = middlewares
 	e.router.handle(c)
 }
