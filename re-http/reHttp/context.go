@@ -21,6 +21,8 @@ type Context struct {
 
 	handlers []HandlerFunc
 	index    int
+
+	engine *Engine
 }
 
 func (c *Context) Param(key string) string {
@@ -92,10 +94,10 @@ func (c *Context) Data(code int, data []byte) {
 	}
 }
 
-func (c *Context) HTML(code int, html string) {
+func (c *Context) HTML(code int, name string, data any) {
 	c.SetHeader("Content-Type", "text/html")
 	c.Status(code)
-	if _, err := c.Writer.Write([]byte(html)); err != nil {
-		slog.Error("Write failed", "error", err, "path", c.Path)
+	if err := c.engine.htmlTemplates.ExecuteTemplate(c.Writer, name, data); err != nil {
+		c.Fail(http.StatusInternalServerError, err.Error())
 	}
 }

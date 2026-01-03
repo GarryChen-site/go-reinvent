@@ -19,17 +19,17 @@ func main() {
 
 	r := reHttp.New()
 
-	r.GET("/index", func(c *reHttp.Context) {
-		c.HTML(http.StatusOK, "<h1>Index Page</h1>")
+	r.LoadHTMLGlob("templates/*")
+	r.Static("/assets", "./static")
+
+	r.GET("/", func(c *reHttp.Context) {
+		c.HTML(http.StatusOK, "css.tmpl", nil)
 	})
 
 	v1 := r.Group("/v1")
 	{
-		v1.GET("/", func(c *reHttp.Context) {
-			c.HTML(http.StatusOK, "<h1>V1 Hello</h1>")
-		})
 
-		r.GET("/hello", func(c *reHttp.Context) {
+		v1.GET("/hello", func(c *reHttp.Context) {
 			// http://localhost:9999/hello?name=tom
 			c.String(http.StatusOK, "hello %s, you're at %s\n", c.Query("name"), c.Path)
 		})
