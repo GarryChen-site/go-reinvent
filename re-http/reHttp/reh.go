@@ -55,6 +55,12 @@ func New() *Engine {
 	return engine
 }
 
+func Default() *Engine {
+	engine := New()
+	engine.rootGroup.Use(Logger(), Recovery())
+	return engine
+}
+
 // Delegate route methods to rootGroup for convenience
 func (e *Engine) GET(pattern string, handler HandlerFunc) {
 	e.rootGroup.GET(pattern, handler)

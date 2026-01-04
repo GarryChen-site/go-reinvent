@@ -17,39 +17,16 @@ func onlyForV2() reHttp.HandlerFunc {
 
 func main() {
 
-	r := reHttp.New()
-
-	r.LoadHTMLGlob("templates/*")
-	r.Static("/assets", "./static")
+	r := reHttp.Default()
 
 	r.GET("/", func(c *reHttp.Context) {
-		c.HTML(http.StatusOK, "css.tmpl", nil)
+		c.String(http.StatusOK, "Hello reHttp\n")
 	})
-
-	v1 := r.Group("/v1")
-	{
-
-		v1.GET("/hello", func(c *reHttp.Context) {
-			// http://localhost:9999/hello?name=tom
-			c.String(http.StatusOK, "hello %s, you're at %s\n", c.Query("name"), c.Path)
-		})
-	}
-
-	v2 := r.Group("/v2")
-	v2.Use(onlyForV2())
-	{
-		v2.GET("/hello/:name", func(c *reHttp.Context) {
-			// http://localhost:9999/hello/tom
-			c.String(http.StatusOK, "hello %s, you're at %s\n", c.Param("name"), c.Path)
-		})
-
-		v2.POST("/login", func(c *reHttp.Context) {
-			c.JSON(http.StatusOK, reHttp.H{
-				"username": c.PostForm("username"),
-				"password": c.PostForm("password"),
-			})
-		})
-	}
+	// index out of range for testing Recovery()
+	r.GET("/panic", func(c *reHttp.Context) {
+		names := []string{"reHttp"}
+		c.String(http.StatusOK, names[100])
+	})
 
 	if err := r.Run(":9999"); err != nil {
 		slog.Error("Server error", "error", err)
